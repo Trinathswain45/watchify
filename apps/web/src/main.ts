@@ -67,10 +67,11 @@ const THEME_KEY = "watchify-theme";
 const LOGIN_USER = (import.meta.env.VITE_LOGIN_USER ?? "admin").trim();
 const LOGIN_PASSWORD = (import.meta.env.VITE_LOGIN_PASSWORD ?? "changeme").trim();
 
-const app = document.querySelector("#app");
-if (!app) {
+const app = document.querySelector<HTMLElement>("#app");
+if (app === null) {
   throw new Error("App root element not found");
 }
+const appRoot: HTMLElement = app;
 
 let summary: SummaryResponse | null = null;
 let nodes: VpsNode[] = [];
@@ -828,7 +829,7 @@ function renderApp(): void {
   applyTheme();
 
   if (!isAuthenticated()) {
-    app.innerHTML = `<style>${css}</style>${renderLogin()}`;
+    appRoot.innerHTML = `<style>${css}</style>${renderLogin()}`;
     const loginForm = document.querySelector("#login-form") as HTMLFormElement | null;
     loginForm?.addEventListener("submit", (event) => {
       void onLoginSubmit(event as SubmitEvent);
@@ -851,7 +852,7 @@ function renderApp(): void {
     )
     .join("");
 
-  app.innerHTML = `
+  appRoot.innerHTML = `
     <style>${css}</style>
     <main class="layout">
       <aside class="sidebar">

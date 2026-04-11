@@ -196,7 +196,7 @@ function createNode(name: string, host: string, runtimeTypes: string[]): VpsNode
   };
 }
 
-function getServerMetrics(): ServerMetrics {
+function getContainerServerMetrics(): ServerMetrics {
   const toMb = (bytes: number) => Math.round(bytes / (1024 * 1024));
 
   return {
@@ -208,6 +208,65 @@ function getServerMetrics(): ServerMetrics {
     freeMemoryMb: toMb(os.freemem()),
     cpuCount: os.cpus().length
   };
+}
+
+async function getServerMetrics(): Promise<ServerMetrics> {
+  const fallbackMetrics = getContainerServerMetrics();
+
+  try {
+    const { stdout } = await execFileAsync("docker", [
+      "run",
+      "--rm",
+      "--privileged",
+      "--pid=host",
+      "--uts=host",
+      "--net=host",
+      "alpine:3.20",
+      "sh",
+      "-lc",
+      "echo HOSTNAME=$(cat /etc/hostname); " +
+        "echo UPTIME=$(cut -d' ' -f1 /proc/uptime); " +
+        "echo LOADAVG=$(cut -d' ' -f1-3 /proc/loadavg); " +
+        "echo MEMTOTAL_KB=$(awk '/MemTotal:/ {print $2}' /proc/meminfo); " +
+        "echo MEMAVAILABLE_KB=$(awk '/MemAvailable:/ {print $2}' /proc/meminfo); " +
+        "echo CPUCOUNT=$(nproc); " +
+        "echo KERNEL=$(uname -s)\ $(uname -r)"
+    ]);
+
+    const values = new Map<string, string>();
+    stdout
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && line.includes("="))
+      .forEach((line) => {
+        const [key, ...rest] = line.split("=");
+        if (key) {
+          values.set(key, rest.join("=").trim());
+        }
+      });
+
+    const memTotalKb = Number(values.get("MEMTOTAL_KB") ?? "0");
+    const memAvailableKb = Number(values.get("MEMAVAILABLE_KB") ?? "0");
+    const uptimeSeconds = Math.round(Number(values.get("UPTIME") ?? "0"));
+    const loadAverage = (values.get("LOADAVG") ?? "0 0 0")
+      .split(" ")
+      .filter((value) => value.length > 0)
+      .slice(0, 3)
+      .map((value) => Number(Number(value).toFixed(2)));
+    const cpuCount = Number(values.get("CPUCOUNT") ?? "0");
+
+    return {
+      hostname: values.get("HOSTNAME") || fallbackMetrics.hostname,
+      platform: values.get("KERNEL") || fallbackMetrics.platform,
+      uptimeSeconds: Number.isFinite(uptimeSeconds) && uptimeSeconds > 0 ? uptimeSeconds : fallbackMetrics.uptimeSeconds,
+      loadAverage: loadAverage.length === 3 && loadAverage.every((value) => Number.isFinite(value)) ? loadAverage : fallbackMetrics.loadAverage,
+      totalMemoryMb: memTotalKb > 0 ? Math.round(memTotalKb / 1024) : fallbackMetrics.totalMemoryMb,
+      freeMemoryMb: memAvailableKb > 0 ? Math.round(memAvailableKb / 1024) : fallbackMetrics.freeMemoryMb,
+      cpuCount: Number.isFinite(cpuCount) && cpuCount > 0 ? cpuCount : fallbackMetrics.cpuCount
+    };
+  } catch {
+    return fallbackMetrics;
+  }
 }
 
 function buildLiveAlerts(metrics: ServerMetrics, containers: DiscoveredContainer[]): AlertItem[] {
@@ -442,7 +501,7 @@ app.get("/v1/summary", (_req, res) => {
 
 app.get("/v1/alerts", async (_req, res) => {
   try {
-    const [metrics, containers] = await Promise.all([Promise.resolve(getServerMetrics()), discoverDockerContainers()]);
+    const [metrics, containers] = await Promise.all([getServerMetrics(), discoverDockerContainers()]);
     const items = buildLiveAlerts(metrics, containers);
     res.json({
       mode: "live",
@@ -457,8 +516,15 @@ app.get("/v1/alerts", async (_req, res) => {
   }
 });
 
-app.get("/v1/server/metrics", (_req, res) => {
-  res.json(getServerMetrics());
+app.get("/v1/server/metrics", async (_req, res) => {
+  try {
+    res.json(await getServerMetrics());
+  } catch (error) {
+    res.status(500).json({
+      error: "failed to read server metrics",
+      detail: String(error)
+    });
+  }
 });
 
 app.post("/v1/server/restart", async (req, res) => {
@@ -533,14 +599,15 @@ app.post("/v1/vps/connect", (req, res) => {
   res.status(201).json(node);
 });
 
-app.post("/v1/vps/bootstrap-self", (_req, res) => {
+app.post("/v1/vps/bootstrap-self", async (_req, res) => {
   const existing = nodes.find((node) => node.host === "localhost");
   if (existing) {
     res.json(existing);
     return;
   }
 
-  const node = createNode(`This VPS (${os.hostname()})`, "localhost", ["docker"]);
+  const metrics = await getServerMetrics();
+  const node = createNode(`This VPS (${metrics.hostname})`, "localhost", ["docker"]);
   nodes.push(node);
   res.status(201).json(node);
 });
@@ -601,7 +668,8 @@ app.post("/v1/discovery/docker/sync", async (req, res) => {
   let nodeId = body.nodeId ?? fallbackNode?.id;
 
   if (!nodeId) {
-    const node = createNode(`This VPS (${os.hostname()})`, "localhost", ["docker"]);
+    const metrics = await getServerMetrics();
+    const node = createNode(`This VPS (${metrics.hostname})`, "localhost", ["docker"]);
     nodes.push(node);
     nodeId = node.id;
   }
