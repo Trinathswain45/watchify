@@ -1,8 +1,32 @@
 # Watchify
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-339933)
+![Docker Ready](https://img.shields.io/badge/Docker-ready-2496ED)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6)
+
 Watchify is an open-source dashboard for monitoring and controlling servers, VPS nodes, and Docker containers.
 
 It is built to be provider-agnostic, so you can run it on any VPS where Docker is available.
+
+Watchify is aimed at operators who want one place to:
+
+1. See server and container health quickly.
+2. Register and track VPS nodes.
+3. Discover Docker containers.
+4. Trigger operational actions from a simple UI.
+
+## Quick start
+
+Choose one of these local paths:
+
+1. Local development: `npm install`, `npm run dev:api`, `npm run dev:web`
+2. Local Docker run: `docker compose -f docker-compose.watchify.yml -f docker-compose.local.yml up -d --build`
+
+Default local login:
+
+1. Username: `admin`
+2. Password: `changeme`
 
 ## Features
 
