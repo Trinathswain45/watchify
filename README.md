@@ -161,6 +161,5 @@ For production usage, run behind proper authentication, TLS, and network restric
 ## Documentation
 
 1. docs/architecture/SYSTEM_DESIGN.md
-2. docs/planning/V1_PRODUCT_SPEC.md
-3. docs/planning/FEATURE_MATRIX.md
-4. docs/planning/IMPLEMENTATION_BLUEPRINT.md
+2. docs/planning/FEATURE_MATRIX.md
+3. docs/planning/IMPLEMENTATION_BLUEPRINT.md
