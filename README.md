@@ -4,6 +4,9 @@
 ![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-339933)
 ![Docker Ready](https://img.shields.io/badge/Docker-ready-2496ED)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6)
+![GitHub stars](https://img.shields.io/github/stars/futureautomate/watchify)
+![GitHub issues](https://img.shields.io/github/issues/futureautomate/watchify)
+![GitHub forks](https://img.shields.io/github/forks/futureautomate/watchify)
 
 Watchify is an open-source dashboard for monitoring and controlling servers, VPS nodes, and Docker containers.
 
@@ -35,6 +38,12 @@ Default local login:
 3. Container discovery plus start, stop, and restart controls.
 4. Server metrics (CPU/load/memory) and live alert generation.
 5. Audit endpoint for control actions.
+
+## Screenshots
+
+Screenshots and demo GIFs are planned but not included yet.
+
+Until then, you can run the project locally with the commands below and inspect the UI directly.
 
 ## Stack
 
