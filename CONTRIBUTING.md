@@ -48,6 +48,13 @@ npm audit
 2. Include a clear summary of changes and testing done.
 3. Update docs when behavior or configuration changes.
 4. Never commit secrets.
+5. Open a pull request instead of pushing directly to `main`.
+
+## Review and CI flow
+
+1. Pull requests trigger the GitHub Actions CI workflow in `.github/workflows/ci.yml`.
+2. The repository uses `CODEOWNERS` to route review responsibility.
+3. Changes to `main` should be merged only after review and a passing build.
 
 ## Security and operations
 
