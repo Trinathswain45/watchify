@@ -41,9 +41,14 @@ Default local login:
 
 ## Screenshots
 
-Screenshots and demo GIFs are planned but not included yet.
+**Login**
+![Login screen](docs/media/login.png)
 
-Until then, you can run the project locally with the commands below and inspect the UI directly.
+**Dashboard — VPS & container overview**
+![Dashboard](docs/media/dashboard.png)
+
+**Alerts — live critical alerts**
+![Alerts](docs/media/alerts.png)
 
 ## Stack
 
