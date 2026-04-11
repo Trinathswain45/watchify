@@ -1,0 +1,13 @@
+{
+  "name": "watchify",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm --workspace @dashboard/api run dev",
+    "dev:web": "npm --workspace @dashboard/web run dev",
+    "build": "npm --workspace @dashboard/api run build && npm --workspace @dashboard/web run build"
+  }
+}

@@ -1,0 +1,8 @@
+services:
+  watchify-api:
+    ports:
+      - "8081:8081"
+
+  watchify-web:
+    ports:
+      - "8080:80"

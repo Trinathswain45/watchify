@@ -1,0 +1,28 @@
+services:
+  watchify-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: watchify-api
+    restart: unless-stopped
+    environment:
+      PORT: "8081"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - nextjs_web
+
+  watchify-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: watchify-web
+    restart: unless-stopped
+    depends_on:
+      - watchify-api
+    networks:
+      - nextjs_web
+
+networks:
+  nextjs_web:
+    external: true

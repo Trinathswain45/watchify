@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "id": "alt-001",
+      "title": "Container Restart Detected",
+      "severity": "warning",
+      "source": "watchify-api",
+      "message": "watchify-api restarted in the last 30 minutes.",
+      "timestamp": "2026-04-11T07:30:00.000Z"
+    },
+    {
+      "id": "alt-002",
+      "title": "TLS Certificate Reminder",
+      "severity": "info",
+      "source": "edge-proxy",
+      "message": "One certificate will expire in less than 20 days.",
+      "timestamp": "2026-04-11T06:15:00.000Z"
+    }
+  ]
+}

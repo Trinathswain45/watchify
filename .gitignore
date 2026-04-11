@@ -1,0 +1,10 @@
+node_modules/
+apps/web/node_modules/
+apps/api/node_modules/
+apps/web/dist/
+apps/api/dist/
+*.log
+.env
+.env.*
+.DS_Store
+.vscode/
