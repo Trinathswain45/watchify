@@ -82,8 +82,10 @@ let alerts: AlertItem[] = [];
 let alertMode: "live" | "fallback" = "live";
 let flashMessage = "";
 let loginError = "";
+let loadError = "";
 let currentView: AppView = "dashboard";
 let quickFilter: QuickFilter = "all";
+let isLoadingData = false;
 let isConnecting = false;
 let isBootstrappingSelf = false;
 let isDiscoveringContainers = false;
@@ -353,6 +355,7 @@ const css = `
   .btn.flat { background: rgba(13, 31, 52, 0.9); border-color: #2e6f90; }
 
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .actions .btn { white-space: nowrap; }
   .theme-picker {
     width: 170px;
     padding: 8px 10px;
@@ -461,6 +464,104 @@ const css = `
   .full { grid-column: 1 / -1; }
   .muted { color: var(--muted); font-size: 0.9rem; }
 
+  .state-banner {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    border: 1px solid var(--soft-border);
+    border-radius: 8px;
+    background: var(--soft-bg);
+    padding: 12px;
+  }
+
+  .state-banner.error {
+    border-color: rgba(255, 91, 138, 0.75);
+    background: rgba(74, 17, 37, 0.82);
+    box-shadow: 0 0 20px rgba(255, 91, 138, 0.18);
+  }
+
+  .state-banner.loading {
+    border-color: rgba(24, 224, 255, 0.55);
+  }
+
+  .state-copy {
+    display: grid;
+    gap: 4px;
+  }
+
+  .state-copy strong {
+    font-family: var(--mono);
+    font-size: 0.86rem;
+    text-transform: uppercase;
+  }
+
+  .state-copy p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+
+  .state-banner.error .state-copy p {
+    color: #ffc3d0;
+  }
+
+  .empty-state {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+    border: 1px dashed var(--soft-border);
+    border-radius: 8px;
+    background: rgba(9, 18, 30, 0.58);
+    padding: 18px;
+    margin-top: 12px;
+  }
+
+  .empty-state h3,
+  .empty-state h4 {
+    margin: 0;
+  }
+
+  .empty-state p {
+    margin: 0;
+    color: var(--muted);
+    max-width: 680px;
+  }
+
+  .table-empty {
+    padding: 18px 8px;
+  }
+
+  .spinner {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
+    border: 2px solid rgba(24, 224, 255, 0.18);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+    margin-top: 2px;
+  }
+
+  .skeleton-row {
+    height: 14px;
+    width: 100%;
+    max-width: 360px;
+    border-radius: 6px;
+    background: linear-gradient(90deg, rgba(120, 168, 181, 0.12), rgba(24, 224, 255, 0.24), rgba(120, 168, 181, 0.12));
+    background-size: 220% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  @keyframes shimmer {
+    0% { background-position: 120% 0; }
+    100% { background-position: -120% 0; }
+  }
+
   @media (max-width: 1100px) {
     .layout { grid-template-columns: 1fr; }
     .sidebar { display: none; }
@@ -492,6 +593,62 @@ function escapeHtml(value: string): string {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
+}
+
+function normalizeError(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  return String(error);
+}
+
+function renderStateBanner(): string {
+  if (isLoadingData) {
+    return `
+      <div class="state-banner loading col-12" role="status" aria-live="polite">
+        <div class="state-copy">
+          <strong>Loading dashboard data</strong>
+          <p>Fetching VPS, services, containers, metrics, and alerts.</p>
+        </div>
+        <div class="spinner" aria-hidden="true"></div>
+      </div>
+    `;
+  }
+
+  if (!loadError) {
+    return "";
+  }
+
+  return `
+    <div class="state-banner error col-12" role="alert">
+      <div class="state-copy">
+        <strong>Dashboard data is unavailable</strong>
+        <p>${escapeHtml(loadError)}</p>
+      </div>
+      <button class="btn flat" id="retry-load-btn" type="button">Try Again</button>
+    </div>
+  `;
+}
+
+function renderEmptyState(title: string, message: string, actionLabel?: string, actionId?: string): string {
+  return `
+    <div class="empty-state">
+      <h4>${escapeHtml(title)}</h4>
+      <p>${escapeHtml(message)}</p>
+      ${actionLabel && actionId ? `<button class="btn primary" id="${actionId}" type="button">${escapeHtml(actionLabel)}</button>` : ""}
+    </div>
+  `;
+}
+
+function renderLoadingRows(columns: number, rows = 3): string {
+  return Array.from({ length: rows })
+    .map(
+      () => `<tr>${Array.from({ length: columns })
+        .map(() => '<td><div class="skeleton-row"></div></td>')
+        .join("")}</tr>`
+    )
+    .join("");
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -568,6 +725,7 @@ function renderDashboardView(): string {
   const totals = summary?.totals ?? { projects: 0, services: 0, critical: 0, warnings: 0 };
   const overall = summary?.overallStatus ?? "healthy";
   const healthyServices = services.filter((service) => service.status === "healthy").length;
+  const hasAnyData = nodes.length > 0 || services.length > 0 || containers.length > 0 || summary !== null || metrics !== null;
 
   const vpsTable = `
     <div class="table-wrap">
@@ -575,7 +733,9 @@ function renderDashboardView(): string {
         <thead><tr><th>Name</th><th>Host</th><th>Runtime</th><th>Status</th><th>Last Seen</th></tr></thead>
         <tbody>
           ${
-            nodes.length === 0
+            isLoadingData
+              ? renderLoadingRows(5, 2)
+              : nodes.length === 0
               ? '<tr><td colspan="5" class="muted">No VPS found.</td></tr>'
               : nodes
                   .map(
@@ -600,7 +760,9 @@ function renderDashboardView(): string {
         <thead><tr><th>Name</th><th>Image</th><th>State</th><th>Status</th><th>Health</th></tr></thead>
         <tbody>
           ${
-            containers.length === 0
+            isLoadingData
+              ? renderLoadingRows(5, 2)
+              : containers.length === 0
               ? '<tr><td colspan="5" class="muted">No containers loaded yet.</td></tr>'
               : containers
                   .map(
@@ -628,6 +790,17 @@ function renderDashboardView(): string {
            <article class="panel col-12"><h3 style="margin:0;">Container Snapshot</h3>${containerTable}</article>`;
 
   return `
+    ${!isLoadingData && !loadError && !hasAnyData
+      ? `<article class="panel col-12">
+          ${renderEmptyState(
+            "Start monitoring your first VPS",
+            "Connect a remote host from Settings or use this VPS to populate the dashboard with live metrics, services, containers, and alerts.",
+            "Use This VPS",
+            "empty-bootstrap-btn"
+          )}
+        </article>`
+      : ""}
+
     <article class="panel col-12">
       <h2 style="margin:0 0 6px;">Platform Status</h2>
       <span class="${statusClass(overall)}">${overall}</span>
@@ -658,6 +831,7 @@ function renderDashboardView(): string {
 }
 
 function renderServersView(): string {
+  const hasMetrics = metrics !== null;
   return `
     <article class="panel col-12">
       <h2 style="margin:0 0 8px;">Server Monitoring</h2>
@@ -679,6 +853,14 @@ function renderServersView(): string {
         <div class="kpi"><small>Load Avg (1m)</small><strong>${metrics?.loadAverage?.[0] ?? 0}</strong></div>
         <div class="kpi"><small>Load Avg (5m)</small><strong>${metrics?.loadAverage?.[1] ?? 0}</strong></div>
       </section>
+      ${!isLoadingData && !loadError && !hasMetrics
+        ? renderEmptyState(
+          "Server metrics are not available yet",
+          "Refresh the dashboard after connecting a VPS. If this is your local host, use setup to register it automatically.",
+          "Use This VPS",
+          "server-empty-bootstrap-btn"
+        )
+        : ""}
     </article>
 
     <article class="panel col-12">
@@ -688,8 +870,10 @@ function renderServersView(): string {
           <thead><tr><th>Name</th><th>Host</th><th>Status</th><th>Last Seen</th></tr></thead>
           <tbody>
             ${
-              nodes.length === 0
-                ? '<tr><td colspan="4" class="muted">No VPS node connected yet.</td></tr>'
+              isLoadingData
+                ? renderLoadingRows(4, 2)
+                : nodes.length === 0
+                ? '<tr><td colspan="4" class="muted table-empty">No VPS node connected yet. Add one in Settings or use this VPS for local monitoring.</td></tr>'
                 : nodes
                     .map(
                       (node) => `<tr>
@@ -718,8 +902,10 @@ function renderContainersView(): string {
           <thead><tr><th>Name</th><th>Image</th><th>State</th><th>Health</th><th>Actions</th></tr></thead>
           <tbody>
             ${
-              containers.length === 0
-                ? '<tr><td colspan="5" class="muted">No containers found. Click Discover Containers.</td></tr>'
+              isLoadingData
+                ? renderLoadingRows(5, 3)
+                : containers.length === 0
+                ? '<tr><td colspan="5" class="muted table-empty">No containers found yet. Discover containers after a VPS is connected, or start with this VPS.</td></tr>'
                 : containers
                     .map(
                       (container) => `<tr>
@@ -739,12 +925,22 @@ function renderContainersView(): string {
           </tbody>
         </table>
       </div>
+      ${!isLoadingData && !loadError && containers.length === 0
+        ? renderEmptyState(
+          "No containers are being tracked",
+          "Run discovery to sync Docker containers and their health status. If this is a fresh install, use this VPS first, then discover containers.",
+          "Discover Containers",
+          "empty-discover-btn"
+        )
+        : ""}
     </article>
   `;
 }
 
 function renderAlertsView(): string {
-  const rows = alerts.length
+  const rows = isLoadingData
+    ? renderLoadingRows(5, 3)
+    : alerts.length
     ? alerts
         .map(
           (alert) => `<tr>
@@ -756,7 +952,11 @@ function renderAlertsView(): string {
           </tr>`
         )
         .join("")
-    : '<tr><td colspan="5" class="muted">No alerts found in local alerts.json.</td></tr>';
+    : `<tr><td colspan="5" class="muted table-empty">${
+        alertMode === "live"
+          ? "No active alerts. New warnings and critical events will appear here."
+          : "No fallback alerts found. Live alerts are unavailable and the local alerts file is empty."
+      }</td></tr>`;
 
   return `
     <article class="panel col-12">
@@ -766,6 +966,14 @@ function renderAlertsView(): string {
           ? "Live alerts generated from server metrics, containers, and tracked services."
           : "Fallback mode: showing local sample alerts from alerts.json because live API alerts are unavailable."
       }</p>
+      ${alertMode === "fallback" && !isLoadingData
+        ? `<div class="state-banner error" role="status" style="margin-top:10px;">
+            <div class="state-copy">
+              <strong>Live alerts are unavailable</strong>
+              <p>Watchify is using local fallback alerts until the API responds again.</p>
+            </div>
+          </div>`
+        : ""}
       <div class="table-wrap">
         <table>
           <thead><tr><th>Title</th><th>Severity</th><th>Source</th><th>Message</th><th>Time</th></tr></thead>
@@ -801,6 +1009,14 @@ function renderSettingsView(): string {
           <button class="btn primary" type="submit" ${isConnecting ? "disabled" : ""}>${isConnecting ? "Connecting..." : "Connect VPS"}</button>
         </div>
       </form>
+      ${!isLoadingData && !loadError && nodes.length === 0
+        ? renderEmptyState(
+          "First-time setup",
+          "Connect a VPS by name and host, or register the machine running Watchify from the top bar.",
+          "Use This VPS",
+          "settings-empty-bootstrap-btn"
+        )
+        : ""}
     </article>
   `;
 }
@@ -884,6 +1100,7 @@ function renderApp(): void {
         </div>
 
         <section class="grid">
+          ${renderStateBanner()}
           ${renderMainViewContent()}
         </section>
       </section>
@@ -916,11 +1133,31 @@ function renderApp(): void {
     void loadData("Dashboard refreshed.");
   });
 
+  document.querySelector("#retry-load-btn")?.addEventListener("click", () => {
+    void loadData("Retrying dashboard load...");
+  });
+
   document.querySelector("#bootstrap-btn")?.addEventListener("click", () => {
     void bootstrapSelfNode();
   });
 
+  document.querySelector("#empty-bootstrap-btn")?.addEventListener("click", () => {
+    void bootstrapSelfNode();
+  });
+
+  document.querySelector("#server-empty-bootstrap-btn")?.addEventListener("click", () => {
+    void bootstrapSelfNode();
+  });
+
+  document.querySelector("#settings-empty-bootstrap-btn")?.addEventListener("click", () => {
+    void bootstrapSelfNode();
+  });
+
   document.querySelector("#discover-btn")?.addEventListener("click", () => {
+    void discoverAndSyncContainers();
+  });
+
+  document.querySelector("#empty-discover-btn")?.addEventListener("click", () => {
     void discoverAndSyncContainers();
   });
 
@@ -976,6 +1213,13 @@ function renderApp(): void {
 }
 
 async function loadData(message = ""): Promise<void> {
+  isLoadingData = true;
+  loadError = "";
+  if (message) {
+    flashMessage = message;
+  }
+  renderApp();
+
   try {
     const [summaryResponse, nodeResponse, serviceResponse, metricResponse] = await Promise.all([
       requestJson<SummaryResponse>("/v1/summary"),
@@ -999,7 +1243,10 @@ async function loadData(message = ""): Promise<void> {
     await loadAlerts();
     flashMessage = message || flashMessage;
   } catch (error) {
-    flashMessage = `Unable to load data: ${String(error)}`;
+    loadError = normalizeError(error);
+    flashMessage = "Unable to load dashboard data.";
+  } finally {
+    isLoadingData = false;
   }
 
   renderApp();
@@ -1050,9 +1297,10 @@ async function onConnectSubmit(event: SubmitEvent): Promise<void> {
     });
 
     form.reset();
+    loadError = "";
     await loadData("VPS connected successfully.");
   } catch (error) {
-    flashMessage = `Connection failed: ${String(error)}`;
+    flashMessage = `Connection failed: ${normalizeError(error)}`;
     renderApp();
   } finally {
     isConnecting = false;
@@ -1067,9 +1315,10 @@ async function bootstrapSelfNode(): Promise<void> {
 
   try {
     await requestJson<VpsNode>("/v1/vps/bootstrap-self", { method: "POST" });
+    loadError = "";
     await discoverAndSyncContainers(true);
   } catch (error) {
-    flashMessage = `Setup failed: ${String(error)}`;
+    flashMessage = `Setup failed: ${normalizeError(error)}`;
     renderApp();
   } finally {
     isBootstrappingSelf = false;
@@ -1093,7 +1342,7 @@ async function discoverAndSyncContainers(quiet = false): Promise<void> {
 
     await loadData("Container discovery completed.");
   } catch (error) {
-    flashMessage = `Container discovery failed: ${String(error)}`;
+    flashMessage = `Container discovery failed: ${normalizeError(error)}`;
     renderApp();
   } finally {
     isDiscoveringContainers = false;
@@ -1111,7 +1360,7 @@ async function runContainerAction(containerId: string, action: string): Promise<
     });
     await loadData(`Container ${action} completed.`);
   } catch (error) {
-    flashMessage = `Container action failed: ${String(error)}`;
+    flashMessage = `Container action failed: ${normalizeError(error)}`;
     renderApp();
   }
 }
@@ -1148,7 +1397,7 @@ async function runServerAction(action: "restart" | "shutdown"): Promise<void> {
     flashMessage = `VPS ${actionLabel} requested successfully.`;
     renderApp();
   } catch (error) {
-    flashMessage = `VPS ${actionLabel} failed: ${String(error)}`;
+    flashMessage = `VPS ${actionLabel} failed: ${normalizeError(error)}`;
     renderApp();
   }
 }
